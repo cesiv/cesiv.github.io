@@ -3,11 +3,12 @@ baseurl                      : "" # the subpath of your site,                   
                               # set to '' in case of hosting on GitHub
 url                          : "" # the base hostname & protocol for your site
                                   # `http://<username>.github.io` - for GitHub
+lang                         : zh-CN
 
 blog:
   title                      : 觉傲
   description                  : >
-                               提升自己的点点滴滴，阳光正好，努力向上
+                               汇集中文国际新闻，关注世界各地的时事、科技、经济与社会动态。
 
 # Layout configuration
   logo_path                  : "assets/img/dactl.svg" # path to logo file

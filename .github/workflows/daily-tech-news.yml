@@ -1,4 +1,4 @@
-name: Daily tech news
+name: Daily Chinese world news
 
 on:
   schedule:
@@ -16,9 +16,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.x"
-      - name: Fetch public RSS news
+      - name: Fetch Chinese-language public RSS news
         env:
-          NEWS_MAX_ARTICLES: "5"
+          NEWS_MAX_ARTICLES: "6"
         run: python scripts/fetch_news.py
       - name: Commit generated posts
         run: |
@@ -29,5 +29,5 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "docs: publish daily tech news"
+          git commit -m "docs: publish daily Chinese world news"
           git push
