@@ -1,9 +1,25 @@
 import datetime as dt
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from fetch_news import Article, article_filename, deduplicate, existing_source_urls, parse_feed, render_post, slugify, strip_html
+from fetch_news import (
+    Article,
+    MyMemoryTranslator,
+    article_filename,
+    article_from_generated_post,
+    deduplicate,
+    existing_source_urls,
+    parse_feed,
+    render_post,
+    run,
+    slugify,
+    split_translation_text,
+    strip_html,
+    untranslated_source_posts,
+)
 
 
 class FetchNewsTests(unittest.TestCase):
@@ -35,6 +51,123 @@ class FetchNewsTests(unittest.TestCase):
             path = Path(directory) / "post.md"
             path.write_text(content, encoding="utf-8")
             self.assertIn("https://example.com/story", existing_source_urls(Path(directory)))
+
+    def test_translation_keeps_source_title_and_marks_machine_translation(self):
+        article = Article("Original title", "https://example.com/story", "Original summary", "Example")
+        content = render_post(article, dt.date(2026, 1, 2), "中文标题", "中文摘要")
+        self.assertIn('title: "中文标题"', content)
+        self.assertIn('original_title: "Original title"', content)
+        self.assertIn("MyMemory 免费机器翻译", content)
+        self.assertIn("### 原文标题", content)
+        self.assertIn("### 原文摘要", content)
+
+    def test_translation_chunks_fit_utf8_limit(self):
+        chunks = split_translation_text("word " + "界" * 300, max_bytes=450)
+        self.assertTrue(all(len(chunk.encode("utf-8")) <= 450 for chunk in chunks))
+
+    def test_mymemory_translation_uses_public_endpoint_and_budget(self):
+        response_body = json.dumps({
+            "responseStatus": 200,
+            "quotaFinished": False,
+            "responseData": {"translatedText": "你好"},
+        }).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return None
+
+            def read(self):
+                return response_body
+
+        translator = MyMemoryTranslator(char_budget=100)
+        with patch("fetch_news.urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
+            self.assertEqual(translator.translate("Hello"), "你好")
+        self.assertEqual(translator.remaining_chars, 95)
+        self.assertIn("api.mymemory.translated.net/get?", urlopen.call_args.args[0].full_url)
+
+    def test_translation_preserves_urls_and_respects_budget(self):
+        response_body = json.dumps({
+            "responseStatus": 200,
+            "quotaFinished": False,
+            "responseData": {"translatedText": "查看 MYMEMORYURLTOKEN0END"},
+        }).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return None
+
+            def read(self):
+                return response_body
+
+        translator = MyMemoryTranslator(char_budget=100)
+        with patch("fetch_news.urllib.request.urlopen", return_value=FakeResponse()):
+            self.assertEqual(translator.translate("Read https://example.com/story"), "查看 https://example.com/story")
+        exhausted = MyMemoryTranslator(char_budget=2)
+        with patch("fetch_news.urllib.request.urlopen") as urlopen:
+            self.assertIsNone(exhausted.translate("Hello"))
+        urlopen.assert_not_called()
+
+    def test_translation_quota_failure_falls_back_without_repeating_requests(self):
+        response_body = json.dumps({
+            "responseStatus": 200,
+            "quotaFinished": True,
+            "responseDetails": "daily quota reached",
+            "responseData": {"translatedText": ""},
+        }).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return None
+
+            def read(self):
+                return response_body
+
+        translator = MyMemoryTranslator()
+        with patch("fetch_news.urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
+            self.assertIsNone(translator.translate("First article"))
+            self.assertIsNone(translator.translate("Second article"))
+        urlopen.assert_called_once()
+
+    def test_existing_untranslated_generated_posts_are_eligible_for_backfill(self):
+        article = Article("Old title", "https://example.com/old", "Old summary", "Example")
+        with tempfile.TemporaryDirectory() as directory:
+            posts_dir = Path(directory)
+            old_path = posts_dir / "2026-01-02-old-title.md"
+            old_path.write_text(render_post(article, dt.date(2026, 1, 2)), encoding="utf-8")
+            self.assertEqual(article_from_generated_post(old_path), article)
+            translated_path = posts_dir / "2026-01-03-new-title.md"
+            translated_path.write_text(
+                render_post(article, dt.date(2026, 1, 3), "新标题", "新摘要"),
+                encoding="utf-8",
+            )
+            eligible = untranslated_source_posts(posts_dir)
+        self.assertEqual(eligible, {"https://example.com/old": old_path})
+
+    def test_run_translates_existing_generated_post_without_duplicate(self):
+        article = Article("Old title", "https://example.com/old", "Old summary", "Example")
+        with tempfile.TemporaryDirectory() as directory:
+            posts_dir = Path(directory)
+            old_path = posts_dir / "2026-01-02-old-title.md"
+            old_path.write_text(render_post(article, dt.date(2026, 1, 2)), encoding="utf-8")
+            with patch("fetch_news.fetch_feed", return_value=[article]), patch(
+                "fetch_news.MyMemoryTranslator.translate",
+                side_effect=["旧标题", "旧摘要"],
+            ):
+                self.assertEqual(run(posts_dir, ["https://example.com/feed"], 5), 0)
+            updated = old_path.read_text(encoding="utf-8")
+            post_count = len(list(posts_dir.glob("*.md")))
+        self.assertIn('title: "旧标题"', updated)
+        self.assertIn("### 中文摘要", updated)
+        self.assertEqual(post_count, 1)
 
 
 if __name__ == "__main__":
