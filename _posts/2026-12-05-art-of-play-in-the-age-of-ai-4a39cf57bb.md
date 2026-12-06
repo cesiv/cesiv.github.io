@@ -1,8 +1,8 @@
 ---
 layout: post
-title: "Art of play in the age of AI"
+title: "人工智能时代的游艺之道"
 original_title: "Art of play in the age of AI"
-translation: "未翻译"
+translation: "MyMemory（未经人工校对）"
 published: true
 categories:
   - "技术/编程"
@@ -15,15 +15,23 @@ author: "Cassidy Williams"
 published_at: "Wed, 25 Nov 2026 16:00:00 +0000"
 ---
 
-> 自动抓取/原文摘要；免费翻译不可用，因此保留原文。
+> 自动抓取；中文译文由 MyMemory 免费机器翻译，未经人工校对。原文一并保留。
 
 **来源**：GitHub Blog  
 **分类**：技术/编程  
 **发布时间**：Wed, 25 Nov 2026 16:00:00 +0000  
 
+### 中文标题
+
+人工智能时代的游艺之道
+
 ### 原文标题
 
 Art of play in the age of AI
+
+### 中文摘要
+
+现在，代码的发布速度比以往任何时候都快，您有更多时间可以投入到纯粹出于兴趣的项目中。以下是我们作为开发者可以通过这一过程学到的东西。博文《人工智能时代的玩乐之道》最初发布于GitHub博客。
 
 ### 原文摘要
 
